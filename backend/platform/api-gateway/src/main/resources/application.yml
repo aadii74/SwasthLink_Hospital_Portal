@@ -1,0 +1,60 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              '[/**]':
+                allowedOrigins: ${FRONTEND_ORIGIN:http://localhost:3000}
+                allowedMethods: "*"
+                allowedHeaders: "*"
+                exposedHeaders: "*"
+                allowCredentials: true
+                maxAge: 3600
+          routes:
+            - id: identity-service
+              uri: ${IDENTITY_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/hospital/**,/api/hospitals/**
+            - id: directory-service
+              uri: ${DIRECTORY_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/patients/**,/api/doctors/**
+            - id: clinical-service
+              uri: ${CLINICAL_URI:http://localhost:8083}
+              predicates:
+                - Path=/api/health-records/**,/api/prescriptions/**,/api/lab-reports/**,/api/imaging-reports/**,/api/documents/**
+            - id: consent-service
+              uri: ${CONSENT_URI:http://localhost:8084}
+              predicates:
+                - Path=/api/permission-requests/**,/api/shares/**,/api/audit-logs/**
+            - id: notification-service
+              uri: ${NOTIFICATION_URI:http://localhost:8085}
+              predicates:
+                - Path=/api/notifications/**
+            - id: analytics-service
+              uri: ${ANALYTICS_URI:http://localhost:8086}
+              predicates:
+                - Path=/api/reports/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+info:
+  app:
+    name: SwasthLink API Gateway
+    version: 1.0.0

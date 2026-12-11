@@ -1,0 +1,59 @@
+asyncapi: 2.6.0
+info:
+  title: SwasthLink Domain Events
+  version: 1.0.0
+  description: Events published to the swasthlink.events RabbitMQ topic exchange.
+servers:
+  production:
+    url: amqp://rabbitmq:5672
+    protocol: amqp
+defaultContentType: application/json
+channels:
+  'patient.created':
+    publish:
+      operationId: onPatientCreated
+      message:
+        $ref: '#/components/messages/DomainEvent'
+  'prescription.created':
+    publish:
+      operationId: onPrescriptionCreated
+      message:
+        $ref: '#/components/messages/DomainEvent'
+  'permission.requested':
+    publish:
+      operationId: onPermissionRequested
+      message:
+        $ref: '#/components/messages/DomainEvent'
+  'permission.approved':
+    publish:
+      operationId: onPermissionApproved
+      message:
+        $ref: '#/components/messages/DomainEvent'
+  'record.shared':
+    publish:
+      operationId: onRecordShared
+      message:
+        $ref: '#/components/messages/DomainEvent'
+components:
+  messages:
+    DomainEvent:
+      name: DomainEvent
+      payload:
+        type: object
+        required: [eventId, type, hospitalId, occurredAt, data]
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          type:
+            type: string
+            examples: [prescription.created]
+          hospitalId:
+            type: string
+            examples: [hsp_demo_001]
+          occurredAt:
+            type: string
+            format: date-time
+          data:
+            type: object
+            additionalProperties: true

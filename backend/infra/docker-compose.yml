@@ -1,0 +1,211 @@
+name: swasthlink
+
+x-common-env: &common-env
+  JWT_SECRET: ${JWT_SECRET:-change-me-swasthlink-dev-secret-key-at-least-32-bytes}
+  SWASTHLINK_EVENTS_ENABLED: ${SWASTHLINK_EVENTS_ENABLED:-true}
+  DEMO_SEED: ${DEMO_SEED:-true}
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-swasthlink}
+  RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-swasthlink}
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_RABBITMQ_PORT: 5672
+  SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-swasthlink}
+  SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-swasthlink}
+
+x-database-env: &database-env
+  SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+  SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: swasthlink-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: swasthlink-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: swasthlink-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-swasthlink}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-swasthlink}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  identity-service:
+    build:
+      context: ..
+      dockerfile: services/identity-service/Dockerfile
+    image: swasthlink/identity-service:1.0.0
+    container_name: swasthlink-identity
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *database-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swasthlink_identity
+      SWASTHLINK_AUTH_COOKIE_SECURE: ${SWASTHLINK_AUTH_COOKIE_SECURE:-false}
+      AADHAAR_HASH_PEPPER: ${AADHAAR_HASH_PEPPER:-change-me-aadhaar-pepper}
+      OTP_EXPOSE: ${OTP_EXPOSE:-true}
+      UPLOAD_ROOT: /app/uploads
+    ports:
+      - "8081:8081"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  directory-service:
+    build:
+      context: ..
+      dockerfile: services/directory-service/Dockerfile
+    image: swasthlink/directory-service:1.0.0
+    container_name: swasthlink-directory
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *database-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swasthlink_directory
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  clinical-service:
+    build:
+      context: ..
+      dockerfile: services/clinical-service/Dockerfile
+    image: swasthlink/clinical-service:1.0.0
+    container_name: swasthlink-clinical
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *database-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swasthlink_clinical
+      UPLOAD_ROOT: /app/uploads
+    ports:
+      - "8083:8083"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  consent-service:
+    build:
+      context: ..
+      dockerfile: services/consent-service/Dockerfile
+    image: swasthlink/consent-service:1.0.0
+    container_name: swasthlink-consent
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *database-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swasthlink_consent
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: ..
+      dockerfile: services/notification-service/Dockerfile
+    image: swasthlink/notification-service:1.0.0
+    container_name: swasthlink-notification
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *database-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swasthlink_notification
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  analytics-service:
+    build:
+      context: ..
+      dockerfile: services/analytics-service/Dockerfile
+    image: swasthlink/analytics-service:1.0.0
+    container_name: swasthlink-analytics
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *database-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/swasthlink_analytics
+    ports:
+      - "8086:8086"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: platform/api-gateway/Dockerfile
+    image: swasthlink/api-gateway:1.0.0
+    container_name: swasthlink-api-gateway
+    restart: unless-stopped
+    environment:
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      IDENTITY_URI: ${IDENTITY_URI:-http://identity-service:8081}
+      DIRECTORY_URI: ${DIRECTORY_URI:-http://directory-service:8082}
+      CLINICAL_URI: ${CLINICAL_URI:-http://clinical-service:8083}
+      CONSENT_URI: ${CONSENT_URI:-http://consent-service:8084}
+      NOTIFICATION_URI: ${NOTIFICATION_URI:-http://notification-service:8085}
+      ANALYTICS_URI: ${ANALYTICS_URI:-http://analytics-service:8086}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - identity-service
+      - directory-service
+      - clinical-service
+      - consent-service
+      - notification-service
+      - analytics-service
+
+volumes:
+  postgres-data:
+  uploads:
